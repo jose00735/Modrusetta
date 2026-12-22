@@ -1,0 +1,70 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            build/porter-*/
+            !build/porter-target
+          key: windows-${{ hashFiles('Cargo.lock', 'build-installer.ps1') }}
+      - name: Tests
+        run: cargo test --locked
+      - name: Build the installer
+        shell: pwsh
+        run: ./build-installer.ps1 -InstallTools
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Modrusetta-windows-x64
+          path: dist/*.exe
+          if-no-files-found: error
+      # The whole path a person takes: install both programs, convert a mod, get a package.
+      - name: Install Modrusetta and Horizon Translator
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/Modrusetta-Setup-*.exe
+          Start-Process -Wait $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          Invoke-WebRequest https://github.com/merenotnoonereal/Horizon-Translator/releases/latest/download/HorizonTranslator-Setup.exe -OutFile $env:RUNNER_TEMP/ht.exe
+          Start-Process -Wait $env:RUNNER_TEMP/ht.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          Get-ChildItem -Recurse "$env:LOCALAPPDATA/Programs/Modrusetta" | Select-Object FullName, Length | Format-Table -AutoSize
+      - name: Convert the test mod with both
+        shell: pwsh
+        run: |
+          bash tests/fixture/build.sh
+          $app = "$env:LOCALAPPDATA/Programs/Modrusetta/Modrusetta.exe"
+          $out = "$env:RUNNER_TEMP/out"
+          $p = Start-Process -Wait -PassThru $app -ArgumentList '--convert', 'tests/fixture/build/rosetta-fixture.jar', $out, '--accept-porter-terms'
+          $text = Get-Content "$out/result.txt" -Raw
+          $text
+          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+          if ($text -notmatch 'horizon-mod-porter: Partly') { throw 'the porter made no package' }
+          if ($text -notmatch 'Horizon Translator: CodeOnly') { throw 'Horizon Translator made no Rust project' }
+          if (-not (Test-Path "$out/rosetta_fixture/rosetta_fixture.hmod")) { throw 'no .hmod' }
+      - name: Open the window
+        shell: pwsh
+        run: |
+          $p = Start-Process -PassThru "$env:LOCALAPPDATA/Programs/Modrusetta/Modrusetta.exe"
+          Start-Sleep 6
+          if ($p.HasExited) { throw "it closed with exit code $($p.ExitCode)" }
+          $p.Refresh(); "Window: $($p.MainWindowTitle)"
+          Stop-Process $p

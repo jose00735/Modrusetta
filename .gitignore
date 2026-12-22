@@ -1,0 +1,6 @@
+/target/
+/dist/
+/build/
+/tests/fixture/build/
+*.new.png
+*.diff.png

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rosetta_fixture",
+  "version": "1.0.0",
+  "name": "Rosetta Fixture",
+  "description": "A tiny Fabric mod used to test Modrusetta.",
+  "authors": ["Modrusetta"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": { "main": ["dev.modrusetta.fixture.RosettaFixture"], "client": ["dev.modrusetta.fixture.RosettaClient"] },
+  "depends": { "minecraft": ">=26.3", "java": ">=21", "fabric-api": "*" }
+}
