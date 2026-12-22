@@ -5,4 +5,5 @@ pub mod horizon;
 pub mod jar;
 pub mod package;
 pub mod run;
+pub mod strict;
 pub mod ui;

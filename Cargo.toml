@@ -1,6 +1,6 @@
 [package]
 name = "modrusetta"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
 description = "Drop a Fabric mod, run two Fabric-to-Horizon converters on it side by side, and install what works"

@@ -243,14 +243,32 @@ fn porter(job: &Job) -> Result<Outcome, String> {
         seconds: 0.0,
     };
     match package::content(job.jar, &project, job.folder) {
-        Ok(Some((id, file, carried))) => {
+        Ok(Some(package::Packed { id, file, carried, settled })) => {
             o.carried = carried.lines().into_iter().map(|(n, s)| (n, s.to_owned())).collect();
             o.package = Some((id, file));
-            (o.verdict, o.headline) = if whole {
+            let left_out = settled.dropped.len() - settled.plain_drops;
+            if left_out > 0 {
+                let s = if left_out == 1 { "file that needs" } else { "files that need" };
+                o.missing.insert(0, format!("{left_out} {s} the mod's code, left out so your worlds still open"));
+            }
+            if settled.plain_drops > 0 {
+                let s = if settled.plain_drops == 1 { "block has" } else { "blocks have" };
+                o.missing.push(format!("{} {s} special drops, and drop themselves instead", settled.plain_drops));
+            }
+            if !settled.dropped.is_empty() {
+                let list: String = settled.dropped.iter().map(|(n, why)| format!("- {n}: {why}\n")).collect();
+                o.report =
+                    format!("# Left out by Modrusetta\n\nHorizon doesn't open a world when one of these is wrong.\n\n{list}\n{}", o.report);
+                let _ = fs::write(job.folder.join("left-out.md"), list);
+            }
+            (o.verdict, o.headline) = if whole && settled.dropped.is_empty() {
                 (Verdict::Ready, "Ready to try. The mod is all content, and all of it came across.".into())
             } else {
                 (Verdict::Partly, "You can try it, but what the mod does in Java code is missing.".into())
             };
+            if carried.worldgen > 0 {
+                o.headline += " It changes world generation, which can't be fully checked here: if a world won't open, remove the mod.";
+            }
         }
         Ok(None) => {}
         Err(e) => {

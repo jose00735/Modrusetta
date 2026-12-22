@@ -1,5 +1,6 @@
 //! Turns a converted project into the content `.hmod` current Horizon loads: the manifest without its native part,
 //! `assets/` and `data/`. A content mod needs no compiling and isn't tied to one Horizon build.
+use crate::strict::{self, Files, Settled};
 use std::{
     collections::BTreeMap,
     fs,
@@ -108,8 +109,16 @@ fn licence(jar: &Path) -> Option<Vec<u8>> {
     (!text.is_empty()).then_some(text)
 }
 
+/// A finished package.
+pub struct Packed {
+    pub id: String,
+    pub file: PathBuf,
+    pub carried: Carried,
+    pub settled: Settled,
+}
+
 /// Packs the project's content into `<to>/<id>.hmod`. `Ok(None)` when the project carries none.
-pub fn content(jar: &Path, project: &Path, to: &Path) -> Result<Option<(String, PathBuf, Carried)>, String> {
+pub fn content(jar: &Path, project: &Path, to: &Path) -> Result<Option<Packed>, String> {
     let manifest = project.join("horizon-mod.toml");
     let text = fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
     let (id, text) = content_manifest(&text)?;
@@ -120,12 +129,17 @@ pub fn content(jar: &Path, project: &Path, to: &Path) -> Result<Option<(String, 
             walk(project, &dir, &mut files)?;
         }
     }
+    let mut files: Files = files
+        .into_iter()
+        .map(|(n, p)| Ok((n, fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?)))
+        .collect::<Result<_, String>>()?;
+    let settled = strict::settle(&mut files);
     let carried = Carried::count(files.keys().map(String::as_str));
     if !useful(files.keys()) {
         return Ok(None);
     }
-    if project.join("icon.png").is_file() {
-        files.insert("icon.png".into(), project.join("icon.png"));
+    if let Ok(icon) = fs::read(project.join("icon.png")) {
+        files.insert("icon.png".into(), icon);
     }
     let out = to.join(format!("{id}.hmod"));
     let part = to.join(format!(".{id}.hmod.part"));
@@ -138,9 +152,9 @@ pub fn content(jar: &Path, project: &Path, to: &Path) -> Result<Option<(String, 
             zip.start_file("LICENSE", options).map_err(|e| e.to_string())?;
             zip.write_all(&text).map_err(|e| e.to_string())?;
         }
-        for (name, path) in &files {
+        for (name, bytes) in &files {
             zip.start_file(name.as_str(), options).map_err(|e| format!("{name}: {e}"))?;
-            zip.write_all(&fs::read(path).map_err(|e| format!("{name}: {e}"))?).map_err(|e| format!("{name}: {e}"))?;
+            zip.write_all(bytes).map_err(|e| format!("{name}: {e}"))?;
         }
         zip.finish().map_err(|e| e.to_string())?;
         Ok(())
@@ -148,7 +162,7 @@ pub fn content(jar: &Path, project: &Path, to: &Path) -> Result<Option<(String, 
     write().map_err(|e| format!("Packing {id}.hmod: {e}"))?;
     check(&part)?;
     fs::rename(&part, &out).map_err(|e| format!("{}: {e}", out.display()))?;
-    Ok(Some((id, out, carried)))
+    Ok(Some(Packed { id, file: out, carried, settled }))
 }
 
 /// Whether the files do anything in the game: names and tags alone, left over from a mod that is all code, don't.

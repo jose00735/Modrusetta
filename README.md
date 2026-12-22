@@ -16,6 +16,8 @@ Horizon has no Java, so a Fabric `.jar` never runs in it. The two converters bri
 
 - **Mods that add blocks, items and recipes** work best. Anything they do in code, such as machines or menus, is missing.
 - **Mods that are all code**, such as minimaps, HUDs and Sodium, give you nothing to install.
+- Horizon refuses to open a world when a mod's advancement, loot table or recipe is wrong. Modrusetta finds those files
+  and leaves them out. They're listed in the report and in `left-out.md`.
 - Blocks take the shape, hardness and sounds of the closest vanilla block.
 - Try a converted mod in a new world first. Removing a mod removes its blocks from your worlds.
 
