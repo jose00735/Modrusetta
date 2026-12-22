@@ -1,0 +1,35 @@
+name: Draft release
+
+# Puts the installer of a finished "Windows installer" run into a draft release, which only people with write access see.
+# Publishing it is done by hand on the Releases page.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The run whose installer to use
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" -n Modrusetta-windows-x64 -D installer
+          gh run download "$RUN_ID" -n screenshots -D shots
+          setup=$(basename installer/Modrusetta-Setup-*.exe)
+          version=${setup#Modrusetta-Setup-}; version=${version%.exe}
+          commit=$(gh run view "$RUN_ID" --json headSha -q .headSha)
+          (cd installer && zip -q "../Modrusetta-$version-windows-x64.zip" "$setup")
+          zip -qj screenshots.zip shots/*.png
+          sha256sum installer/*.exe
+          gh release create "v$version" --draft --target "$commit" --title "Modrusetta $version" \
+            --notes "Unzip, then run $setup." "Modrusetta-$version-windows-x64.zip" screenshots.zip
