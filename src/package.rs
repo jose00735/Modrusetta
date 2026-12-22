@@ -92,8 +92,24 @@ fn content_manifest(text: &str) -> Result<(String, String), String> {
     Ok((id, toml::to_string(&t).map_err(|e| e.to_string())?))
 }
 
+/// The licence text the jar ships at its top: most licences ask that it goes with every copy.
+fn licence(jar: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(fs::File::open(jar).ok()?).ok()?;
+    let name = zip
+        .file_names()
+        .find(|n| {
+            let n = n.trim_start_matches("META-INF/").to_ascii_lowercase();
+            !n.contains('/') && ["license", "licence", "copying"].iter().any(|l| n.starts_with(l)) && !n.ends_with(".class")
+        })?
+        .to_owned();
+    let mut text = Vec::new();
+    zip.by_name(&name).ok()?.take(1 << 20).read_to_end(&mut text).ok()?;
+    (!text.is_empty()).then_some(text)
+}
+
 /// Packs the project's content into `<to>/<id>.hmod`. `Ok(None)` when the project carries none.
-pub fn content(project: &Path, to: &Path) -> Result<Option<(String, PathBuf, Carried)>, String> {
+pub fn content(jar: &Path, project: &Path, to: &Path) -> Result<Option<(String, PathBuf, Carried)>, String> {
     let manifest = project.join("horizon-mod.toml");
     let text = fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
     let (id, text) = content_manifest(&text)?;
@@ -118,6 +134,10 @@ pub fn content(project: &Path, to: &Path) -> Result<Option<(String, PathBuf, Car
         let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         zip.start_file("horizon-mod.toml", options).map_err(|e| e.to_string())?;
         zip.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        if let Some(text) = licence(jar) {
+            zip.start_file("LICENSE", options).map_err(|e| e.to_string())?;
+            zip.write_all(&text).map_err(|e| e.to_string())?;
+        }
         for (name, path) in &files {
             zip.start_file(name.as_str(), options).map_err(|e| format!("{name}: {e}"))?;
             zip.write_all(&fs::read(path).map_err(|e| format!("{name}: {e}"))?).map_err(|e| format!("{name}: {e}"))?;

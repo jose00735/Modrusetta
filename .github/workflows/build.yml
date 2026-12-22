@@ -18,8 +18,8 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     steps:
       - run: git config --global core.longpaths true
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "21" }
       - uses: actions/cache@v4
         with:
@@ -60,11 +60,29 @@ jobs:
           if ($text -notmatch 'horizon-mod-porter: Partly') { throw 'the porter made no package' }
           if ($text -notmatch 'Horizon Translator: CodeOnly') { throw 'Horizon Translator made no Rust project' }
           if (-not (Test-Path "$out/rosetta_fixture/rosetta_fixture.hmod")) { throw 'no .hmod' }
-      - name: Open the window
+      - name: Open the installer and the app
         shell: pwsh
         run: |
-          $p = Start-Process -PassThru "$env:LOCALAPPDATA/Programs/Modrusetta/Modrusetta.exe"
-          Start-Sleep 6
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = [Drawing.Bitmap]::new($b.Width, $b.Height)
+            [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+            New-Item -ItemType Directory -Force shots | Out-Null
+            $i.Save("$PWD/shots/$name.png")
+          }
+          $setup = Start-Process -PassThru (Get-Item dist/Modrusetta-Setup-*.exe) -ArgumentList '/LANG=en'
+          Start-Sleep 8; Shot installer
+          Stop-Process $setup; Get-Process Modrusetta-Setup* | Stop-Process
+          # The porter's terms were accepted for this test run above.
+          New-Item -ItemType Directory -Force "$env:APPDATA/Modrusetta", "$env:APPDATA/horizon" | Out-Null
+          @{ output = "$env:RUNNER_TEMP/window"; porter_terms = '2'; code_port = $true } | ConvertTo-Json | Set-Content "$env:APPDATA/Modrusetta/settings.json"
+          $p = Start-Process -PassThru "$env:LOCALAPPDATA/Programs/Modrusetta/Modrusetta.exe" -ArgumentList "$PWD/tests/fixture/build/rosetta-fixture.jar"
+          Start-Sleep 30; Shot app
           if ($p.HasExited) { throw "it closed with exit code $($p.ExitCode)" }
-          $p.Refresh(); "Window: $($p.MainWindowTitle)"
           Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots

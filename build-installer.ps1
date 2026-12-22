@@ -82,7 +82,7 @@ Copy-Item "$porter\horizon-mod-porter.exe" "$stage\engines"
 Copy-Item "$porter\LICENSE.txt" "$stage\licenses\horizon-mod-porter-LGPL-3.0.txt"
 Copy-Item "$porter\THIRD-PARTY-NOTICES.md" "$stage\licenses\horizon-mod-porter-notices.md"
 Copy-Item THIRD-PARTY.md, licenses\* "$stage\licenses"
-(Get-Content "$stage\licenses\THIRD-PARTY.md" -Raw).Replace('{porter-rev}', $PorterRev) | Set-Content -Encoding utf8 "$stage\licenses\THIRD-PARTY.md"
+(Get-Content "$stage\licenses\THIRD-PARTY.md" -Raw).Replace('05110bf4ffe0f90561143cbf4953b2f3a29c8338', $PorterRev) | Set-Content -Encoding utf8 "$stage\licenses\THIRD-PARTY.md"
 
 Step 'The installer'
 $dist = Join-Path $PSScriptRoot 'dist'

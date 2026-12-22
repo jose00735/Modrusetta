@@ -222,7 +222,13 @@ fn porter(job: &Job) -> Result<Outcome, String> {
         return Ok(Outcome::failed(me, why, done.log.clone()));
     };
     let report = fs::read_to_string(project.join("PORTING.md")).unwrap_or_default();
-    let missing = bullets(section(&report, "Not carried").unwrap_or(""));
+    let mut missing = bullets(section(&report, "Not carried").unwrap_or(""));
+    // Below them it lists the files it set aside, one bullet each.
+    let all = missing.len();
+    missing.retain(|m| !m.starts_with("outside/"));
+    if missing.len() < all {
+        missing.push("files made for other mods, or that Horizon refuses (named in the report)".into());
+    }
     let whole = report.contains("verdict on the jar alone: **Works**");
     let mut o = Outcome {
         engine: me,
@@ -236,7 +242,7 @@ fn porter(job: &Job) -> Result<Outcome, String> {
         log: done.log,
         seconds: 0.0,
     };
-    match package::content(&project, job.folder) {
+    match package::content(job.jar, &project, job.folder) {
         Ok(Some((id, file, carried))) => {
             o.carried = carried.lines().into_iter().map(|(n, s)| (n, s.to_owned())).collect();
             o.package = Some((id, file));
